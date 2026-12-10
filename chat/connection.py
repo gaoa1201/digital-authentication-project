@@ -41,6 +41,9 @@ class ChatConnection:
         welcome = protocol.recv_msg(self.sock)
         if welcome.get("type") != "welcome":
             raise ConnectionError(welcome.get("text", "服务器拒绝连接"))
+        # 登录完成：取消 create_connection(timeout=10) 留在 socket 上的读超时，
+        # 否则 _read_loop 空闲 10 秒就会抛 TimeoutError 并被当作连接断开。
+        self.sock.settimeout(None)
         self._running = True
         self._reader = threading.Thread(target=self._read_loop, daemon=True)
         self._reader.start()

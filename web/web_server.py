@@ -84,9 +84,12 @@ def cert_table(cert: x509.Certificate) -> str:
 class Handler(BaseHTTPRequestHandler):
     server_version = "SecureAuthPortal/0.9"
 
-    def _session_user(self) -> str | None:
+    def _session_id(self) -> str | None:
         c = http.cookies.SimpleCookie(self.headers.get("Cookie", ""))
-        sid = c["sid"].value if "sid" in c else None
+        return c["sid"].value if "sid" in c else None
+
+    def _session_user(self) -> str | None:
+        sid = self._session_id()
         return SESSIONS.get(sid) if sid else None
 
     def _send(self, body, code=200, ctype="text/html; charset=utf-8", extra=None):
@@ -126,7 +129,10 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/login":
             self._send(self._login_form(user, qs.get("e", [""])[0]))
         elif path == "/logout":
-            self._redirect("/", cookie="sid=; Max-Age=0; Path=/")
+            sid = self._session_id()
+            if sid:
+                SESSIONS.pop(sid, None)
+            self._redirect("/", cookie="sid=; Max-Age=0; Path=/; HttpOnly; Secure")
         elif path == "/dashboard":
             self._dashboard(user)
         elif path == "/pki":

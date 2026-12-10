@@ -151,6 +151,7 @@ class CertificateAuthority:
 
     def issue_user_cert(self, username: str, valid_days: int = 825):
         """为用户签发客户端证书（CN=用户名），返回 (私钥, 证书)。"""
+        username = cu.validate_username(username)
         key = cu.generate_rsa_key(2048)
         subject = _name(
             {"C": "CN", "O": "USTB Secure Auth Lab", "OU": "Chat User", "CN": username}

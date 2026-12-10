@@ -194,6 +194,12 @@ class Handler(BaseHTTPRequestHandler):
                 '<div class="flash err">用户名不能为空，口令至少 6 位</div>'))
             return
         try:
+            username = cu.validate_username(username)
+        except ValueError as e:
+            self._send(self._register_form(
+                None, f'<div class="flash err">{html.escape(str(e))}</div>'))
+            return
+        try:
             key, cert = CA.issue_user_cert(username)
             STORE.register(username, password, cert)
             p12 = cu.build_pkcs12(username, key, cert, CA.cert, password)

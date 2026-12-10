@@ -47,6 +47,16 @@ def run():
         r = c.getresponse(); body = r.read().decode(); c.close()
         check("注册成功并签发证书", r.status == 200 and "注册成功" in body and user in body)
 
+        bad = "../evil"
+        bad_data = urllib.parse.urlencode({"username": bad, "password": pwd})
+        c = conn(); c.request("POST", "/register", bad_data,
+                              {"Content-Type": "application/x-www-form-urlencoded"})
+        r = c.getresponse(); body = r.read().decode(); c.close()
+        escaped = os.path.join(web_server.USER_P12_DIR, "..", "evil.p12")
+        check("非法用户名被拒(路径穿越)，未生成 p12",
+              r.status == 200 and "用户名需以字母开头" in body
+              and not os.path.exists(escaped) and web_server.STORE.get(bad) is None)
+
         c = conn(); c.request("POST", "/login", data,
                               {"Content-Type": "application/x-www-form-urlencoded"})
         r = c.getresponse(); r.read()

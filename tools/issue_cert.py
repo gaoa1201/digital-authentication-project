@@ -17,6 +17,11 @@ def main(argv):
         print("用法: issue_cert.py <username> [out_dir]")
         return 1
     username = argv[1]
+    try:
+        username = cu.validate_username(username)
+    except ValueError as e:
+        print(f"错误：{e}")
+        return 1
     out_dir = argv[2] if len(argv) > 2 else config.CERT_DIR
     os.makedirs(out_dir, exist_ok=True)
     ca = CertificateAuthority.load()

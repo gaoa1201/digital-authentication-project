@@ -38,9 +38,12 @@ class UserStore:
             return username in self._read()
 
     def register(self, username: str, password: str, cert: x509.Certificate) -> None:
+        username = cu.validate_username(username)
         with self._lock:
             data = self._read()
-            if username in data:
+            # Windows 文件名大小写不敏感：Alice 与 alice 会写到同一个 .p12，
+            # 因此在注册层做大小写不敏感查重。
+            if any(u.casefold() == username.casefold() for u in data):
                 raise UserExists(f"用户 {username} 已存在")
             data[username] = {
                 "username": username,

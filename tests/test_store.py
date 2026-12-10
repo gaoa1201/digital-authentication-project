@@ -32,6 +32,17 @@ def test_register_and_auth():
         raise AssertionError("重复注册未报错")
     except UserExists:
         pass
+    try:
+        store.register("DAVE", "x", cert)
+        raise AssertionError("大小写变体注册未报错")
+    except UserExists:
+        pass
+    for bad_name in ("../evil", "CON"):
+        try:
+            store.register(bad_name, "x", cert)
+            raise AssertionError(f"非法用户名未报错: {bad_name!r}")
+        except ValueError:
+            pass
     got = store.get_cert("dave")
     assert got.serial_number == cert.serial_number
     assert store.username_by_serial(format(cert.serial_number, "x")) == "dave"

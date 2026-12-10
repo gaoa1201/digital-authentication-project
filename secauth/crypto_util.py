@@ -5,6 +5,7 @@ import base64
 import hashlib
 import hmac
 import os
+import re
 
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
@@ -36,6 +37,29 @@ def fingerprint_sha256(cert: x509.Certificate) -> str:
 
 
 _PBKDF2_ITER = 200_000
+
+# 登录名会进入证书 CN、users.json 的键和 <username>.p12 文件名，
+# 因此只允许"文件名安全 + CN 安全"的字符。
+_USERNAME_RE = re.compile(r"[A-Za-z][A-Za-z0-9_-]{2,31}")
+_WINDOWS_RESERVED = {
+    "CON", "PRN", "AUX", "NUL",
+    *(f"COM{i}" for i in range(1, 10)),
+    *(f"LPT{i}" for i in range(1, 10)),
+}
+
+
+def validate_username(username: str) -> str:
+    """校验并返回去空白后的用户名；非法时抛出 ValueError。"""
+    if not isinstance(username, str):
+        raise ValueError("用户名必须是字符串")
+    username = username.strip()
+    if not _USERNAME_RE.fullmatch(username):
+        raise ValueError(
+            "用户名需以字母开头，3-32 位，仅限字母、数字、下划线、连字符"
+        )
+    if username.upper() in _WINDOWS_RESERVED:
+        raise ValueError("该用户名为 Windows 系统保留名，请更换")
+    return username
 
 
 def hash_password(password: str) -> str:

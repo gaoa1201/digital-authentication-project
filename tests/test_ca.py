@@ -65,13 +65,33 @@ def test_revocation(tmp_isolation):
     assert v["ok"] is False and v["revoked"] is True, "吊销后必须验证失败"
 
 
+def test_username_validation():
+    from secauth import crypto_util as cu
+
+    assert cu.validate_username("demo_a") == "demo_a"
+    assert cu.validate_username("  demo_a  ") == "demo_a"
+
+    bad = [
+        "../x", "..\\x", "a/b", "a\nb", "a\x00b",
+        "CON", "con", "LPT9", "a", ".hidden", "a.b", "a" * 33,
+        "C:\\temp\\evil", "a b", "",
+    ]
+    for name in bad:
+        try:
+            cu.validate_username(name)
+        except ValueError:
+            continue
+        raise AssertionError(f"应拒绝非法用户名: {name!r}")
+
+
 # -------- 简易运行器（无需 pytest）--------
 def _run():
     import tempfile, shutil
     from secauth import config
     passed = failed = 0
     simple = [test_root_is_self_signed, test_server_cert_has_san,
-              test_user_cert_cn_and_eku, test_verify_valid, test_verify_rejects_foreign_cert]
+              test_user_cert_cn_and_eku, test_verify_valid, test_verify_rejects_foreign_cert,
+              test_username_validation]
     for t in simple:
         try:
             t(); print(f"PASS  {t.__name__}"); passed += 1

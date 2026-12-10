@@ -59,6 +59,38 @@ def run():
         r = c.getresponse(); body = r.read().decode(); c.close()
         check("会话有效: 仪表盘显示用户名与证书", r.status == 200 and user in body and "客户端证书" in body)
 
+        c = conn()
+        c.request("POST", "/login", data,
+                  {"Content-Type": "application/x-www-form-urlencoded"})
+        r = c.getresponse()
+        r.read()
+        other_sid = (r.getheader("Set-Cookie") or "").split(";")[0]
+        c.close()
+        check("第二次登录建立独立会话", other_sid.startswith("sid=") and other_sid != sid)
+
+        c = conn()
+        c.request("GET", "/logout", headers={"Cookie": sid})
+        r = c.getresponse()
+        r.read()
+        cleared_cookie = r.getheader("Set-Cookie") or ""
+        c.close()
+        check("退出后清除 Cookie", r.status == 303 and "Max-Age=0" in cleared_cookie)
+
+        c = conn()
+        c.request("GET", "/dashboard", headers={"Cookie": sid})
+        r = c.getresponse()
+        r.read()
+        c.close()
+        check("退出后旧会话无法访问仪表盘",
+              r.status == 303 and (r.getheader("Location") or "").startswith("/login"))
+
+        c = conn()
+        c.request("GET", "/dashboard", headers={"Cookie": other_sid})
+        r = c.getresponse()
+        body = r.read().decode()
+        c.close()
+        check("另一会话仍可访问仪表盘", r.status == 200 and user in body)
+
         bad = urllib.parse.urlencode({"username": user, "password": "WRONG"})
         c = conn(); c.request("POST", "/login", bad, {"Content-Type": "application/x-www-form-urlencoded"})
         r = c.getresponse(); r.read(); loc = r.getheader("Location"); c.close()

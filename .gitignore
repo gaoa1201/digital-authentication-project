@@ -1,0 +1,14 @@
+__pycache__/
+*.py[cod]
+runtime*/
+certs/
+store/
+downloads/
+demo_identities/
+*.key.pem
+*.p12
+*.pfx
+*.sqlite3*
+.venv/
+.env
+*.zip

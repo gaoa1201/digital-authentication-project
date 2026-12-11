@@ -1,67 +1,98 @@
-# 基于 PKI / SSL-TLS 的安全认证聊天系统（初版）
+# SecureAuth 2.0 — 安全认证与可靠通信工作台
 
-> 课程《数字认证实验》工程实践 —— 任务 2.1：PKI / SSL-TLS、即时通讯加密
+以 `SecureAuthSystem_本体.zip` 为基础，整合 GitHub 初版与 PR #1 / #2 的改进。
+**本地预览版，不包含任何 GitHub push 或 merge。**
 
-一个小型"安全认证系统"：**自建 CA 签发证书 → HTTPS 门户注册/登录（单向认证）
-→ C/S 加密聊天（双向证书认证 + 会话密钥协商 + 多用户）**。仅依赖 Python
-标准库与 `cryptography`，客户端与服务器分离，可在 Windows/Linux/macOS 运行。
+## 先看效果
 
-> 说明：本版本为**初版**，实现了核心的认证与加密聊天流程，供小组成员先行了解结构；
-> 后续将在此基础上继续完善（如消息签名、文件传输、证书吊销管理等）。
+- 打开 `docs/preview/index.html`：查看由实际门户生成的页面预览。
+- 阅读 `docs/最终版说明.md`：三版差异、保留内容、新增功能与安全边界。
+- 阅读 `docs/evidence/latest-tests.json`：最近一次完整自动化测试结果。
 
-## 功能与实验要求对照
+## 快速启动
 
-| 实验要求 | 实现 | 代码位置 |
-|---|---|---|
-| a) 搭建 SSL 环境 | Python `ssl` + `cryptography` | `tools/make_ca.py` |
-| b) 生成并使用自验证证书 | 自建根 CA + 服务器证书 | `secauth/ca.py`, `secauth/tls.py` |
-| c) 配置 CA 并在线验证 | CA 签发用户证书 + 在线验证（验签/有效期/CRL） | `secauth/ca.py`, `tools/verify_cert.py` |
-| d) C/S 聊天、客户端服务器分离 | Socket+TLS 服务器 + Tkinter 客户端 | `chat/chat_server.py`, `chat/chat_client_gui.py` |
-| e) 会话密钥协商与加密通信（多用户） | TLS1.3 ECDHE + 广播/私聊 | `chat/` |
-| f) 注册/登录网页 + 单向/双向认证 | HTTPS 门户 + 客户端证书 | `web/web_server.py` |
+需要 **Python 3.10+**，当前验证环境为 Windows、Python 3.12、cryptography 49。
 
-## 快速开始
+```powershell
+python -m pip install -r requirements.txt
+python start_all.py --demo
+```
 
-```bash
-pip install cryptography
+也可双击 **`一键演示聊天.bat`**：启动 HTTPS 门户、TLS 聊天服务与两个桌面客户端。
+启动器窗口保持运行，**按 Ctrl+C 停止本轮全部子进程**。
+演示身份与正常运行数据完全分开；演示账号是公开实验样例，不能用于公网部署。
+演示模式的账号说明见 `docs/使用与验证.md`。
 
-# 一键自测（初始化 CA + 运行全部自动化测试）
+### 正常模式
+
+双击 **`启动_服务与门户.bat`**，或：
+
+```powershell
+python start_all.py
+```
+
+1. 浏览器访问 `https://127.0.0.1:8443`。
+2. 首次访问的证书告警意味着浏览器尚未信任本地 CA，**不能视为认证成功**。
+3. 核对 `python tools/make_ca.py` 输出的根证书指纹；按学校实验要求导入本地根 CA。
+4. 注册用户名与口令，下载个人 `.p12`。
+5. 运行 `python chat/chat_client_gui.py`，选择身份文件并输入口令。
+6. 左侧选择公共频道广播，选择联系人私聊；在线联系人可接收文件。
+
+正常模式不自动设置固定管理员密码。首次创建管理员时，将你自己的口令放入
+`SECUREAUTH_ADMIN_PASSWORD` 环境变量后启动门户；口令至少 8 位，不写入源码、日志或命令行参数。
+管理员创建后可清除这个环境变量。普通注册不能占用保留管理员名称。
+
+## 功能
+
+| 模块 | 功能 |
+|---|---|
+| 身份与 PKI | 自建 CA、服务器/客户端证书、有效期检查、本人续签、证书历史、管理员吊销、标准签名 CRL 下载 |
+| 账户与会话 | PBKDF2 加盐口令、登录失败限制、CSRF、独立登录会话、指定撤销、退出全部设备、闲置和绝对过期 |
+| 安全聊天 | 真实 TLS 双向认证、当前证书绑定、强制消息验签、无歧义签名、重放拒绝、心跳、手动重连 |
+| 可靠投递 | 私聊先持久化、接收端保存后 ACK、离线重试、本地去重、送达回执、队列数量和时间限制 |
+| 文件传输 | 流式分块、文件与元数据签名、大小/顺序/摘要校验、进度、取消、失败清理、不覆盖已有文件 |
+| 桌面体验 | 公共/私聊会话切换、未读数、离线联系人、历史搜索、JSON 导出、后台网络操作 |
+| 管理后台 | 用户和证书筛选、吊销原因、审计事件筛选、CSV 导出、禁止管理员下载他人私钥 |
+
+**改密码**会重新加密服务端 `.p12` 并撤销全部网页登录会话，之后请重新下载。
+已经下载的旧文件不会被远程改写，若需要撤销旧私钥，应执行**证书续签**。
+续签生成新密钥、吊销旧证书并撤销网页会话；聊天端需导入新身份重新连接。
+
+## 自动化验证
+
+```powershell
 python run_demo.py
-
-# 启动 HTTPS 门户：浏览器访问 https://127.0.0.1:8443 注册、下载 .p12
-python web/web_server.py
-
-# 启动聊天服务器 + 两个图形客户端（用 .p12 登录，即可互聊）
-python chat/chat_server.py
-python chat/chat_client_gui.py
 ```
 
-也可双击 `启动_服务与门户.bat` / `一键演示聊天.bat`。
+每个套件使用新的临时运行目录，不污染演示数据或正常账户。
+测试保留初版和本体的核心断言，并增加 HTTPS、签名攻击、并发、文件失败路径和真实 Tkinter 双窗口验证。
+日志写入 `docs/evidence/`。详细覆盖与未覆盖项见 `docs/使用与验证.md`。
 
-## 目录结构
+## 目录
 
+```text
+secauth/       配置、SQLite、密码学、CA、会话、审计、协议与显式迁移
+web/           HTTPS 路由、HTML 模板和独立 CSS/JS
+chat/          TLS 服务器、连接核心、Tkinter/CLI 和本地历史
+tests/         CA / 存储 / TLS / HTTPS / 安全并发 / 图形客户端
+tools/         初版保留的证书 CLI
+docs/          使用指南、整合说明、真实测试证据、静态页面预览
+runtime/       正常模式首次运行时生成（不进入交付 ZIP）
+runtime-demo/  演示模式首次运行时生成（不进入交付 ZIP）
 ```
-secauth/   核心库：ca / crypto_util / store / tls / protocol / config
-web/       HTTPS 门户（注册/登录/PKI/验证）
-chat/      TLS 聊天服务器 + Tkinter/命令行客户端
-tools/     CLI：make_ca / issue_cert / verify_cert
-tests/     自动化测试（CA / 存储 / 端到端 TLS / Web）
-run_demo.py / start_all.py
-```
 
-## 安全设计要点
+## 安全边界
 
-1. 信任链：根 CA（自签名 4096 位）→ 服务器/用户证书（2048 位）。
-2. 单向认证：客户端用 CA 校验服务器证书。
-3. 双向认证：聊天服务器要求客户端证书并按 CN 绑定身份。
-4. 会话密钥：TLS 握手 ECDHE 前向安全协商，AES-GCM 加密通信。
-5. 口令：PBKDF2-HMAC-SHA256 + 盐 + 20 万次迭代。
+- 本项目用于本地教学，不声称是生产级认证服务。
+- TLS 加密客户端与服务器之间的链路；服务器可见转发内容，**不是端到端加密**。
+- `/status` 是演示 JSON 状态接口，**不是标准 OCSP**；`ca.crl.pem` 是标准 X.509 签名 CRL。
+- 本地历史、服务端离线消息与 SQLite 用户数据未实现磁盘加密，应使用操作系统账户隔离和磁盘加密。
+- CA 与服务器私钥保存在本机运行目录，必须保护目录权限；Windows 权限依赖当前用户的目录 ACL。
+- 普通审计日志不是不可篡改存证。数字签名也不能替代可信时间戳或法律级不可否认方案。
+- 旧协议不兼容 2.0；客户端与服务器必须同时使用最终版。
+- 交付包不带原项目的 CA 私钥、服务器私钥、用户数据、演示 `.p12` 或 `.pyc`。
+- 不要使用旧 CLI 的 `tools/make_ca.py --force` 重置有账户的 CA；它是初版保留的危险手工选项。
 
-## 测试
-
-```bash
-python tests/test_ca.py
-python tests/test_store.py
-python tests/test_end_to_end.py
-python tests/test_web.py
-```
+来源：原项目作者的本体修改、[PR #1](https://github.com/gaoa1201/digital-authentication-project/pull/1)
+（Jingen / @majenty）、[PR #2](https://github.com/gaoa1201/digital-authentication-project/pull/2)
+（ruixin 分支）。本地整合保留各方贡献说明。

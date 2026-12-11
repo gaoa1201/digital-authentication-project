@@ -1,5 +1,6 @@
-@echo off
-chcp 65001 >nul
-cd /d "%~dp0"
-python start_all.py --demo
-pause
+@echo off
+chcp 65001 >nul
+pushd "%~dp0"
+python -X utf8 start_all.py --demo
+popd
+pause
